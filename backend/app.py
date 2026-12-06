@@ -58,7 +58,7 @@ with app.app_context():
     if not admin:
         user_datastore.create_user(
             email=app.config['ADMIN_EMAIL'],
-            password=utils.hash_password(app.config['ADMIN_PASSWORD']),
+            password=app.config['ADMIN_PASSWORD'],
             roles=[admin_role]
         )
         print('Admin created successfully')

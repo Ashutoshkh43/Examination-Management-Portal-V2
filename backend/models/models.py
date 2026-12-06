@@ -46,6 +46,7 @@ class Student(db.Model):
     fullname = db.Column(db.String(200), nullable=False)
     registration_number = db.Column(db.String(50), unique=True)
     department = db.Column(db.String(150))
+    courses = db.Column(db.Text, nullable=False, default='')
     semester = db.Column(db.String(50))
     contact = db.Column(db.String(20))
     created_at = db.Column(db.DateTime, default=datetime.utcnow)

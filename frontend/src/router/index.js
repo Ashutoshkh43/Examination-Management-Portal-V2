@@ -119,6 +119,10 @@ const routes = [
         component: () => import('../views/Student/StudentDashboard.vue'),
         meta: { title: 'Student Dashboard' }
       },
+      {
+        path: 'profile',
+        component: ()=> import('../views/Student/Profile.vue')
+      }
       
     ]
   }
