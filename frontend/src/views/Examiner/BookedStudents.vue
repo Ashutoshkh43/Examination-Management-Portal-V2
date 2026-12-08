@@ -186,7 +186,7 @@ const filteredStudents = computed(() => {
 function isEvaluated(student) {
   return (
     student.evaluation_status &&
-    student.evaluation_status.toLowerCase() === 'evaluated'
+    ['evaluated', 'submitted'].includes(student.evaluation_status.toLowerCase())
   )
 }
 

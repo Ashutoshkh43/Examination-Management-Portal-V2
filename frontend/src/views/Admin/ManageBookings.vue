@@ -44,6 +44,16 @@
             <p><b>Student:</b> {{ selected?.student_name }} ({{ selected?.registration_number }})</p><p><b>Examination:</b> {{ selected?.examination_name }} — {{ selected?.course_code }}</p>
             <p><b>Examiner:</b> {{ selected?.examiner_name }}</p><p><b>Slot:</b> {{ selected?.date }}, {{ selected?.start_time }}–{{ selected?.end_time }}</p>
             <p><b>Booked:</b> {{ selected?.booking_date }}</p><p><b>Status:</b> {{ selected?.status }}</p>
+            <div v-if="selected?.history?.length" class="mb-3">
+              <b>Booking History:</b>
+              <ul class="mt-2 mb-0 ps-3">
+                <li v-for="(event, index) in selected.history" :key="event.date + index" class="mb-2">
+                  <span class="fw-semibold">{{ event.status }}</span> · {{ event.date }}
+                  <div v-if="event.slot_date" class="small text-secondary">{{ event.slot_date }} {{ event.start_time }}–{{ event.end_time }}</div>
+                  <div v-if="event.details" class="small text-secondary">{{ event.details }}</div>
+                </li>
+              </ul>
+            </div>
           </template>
           <template v-else-if="mode === 'reschedule'"><label class="form-label">New slot</label><select v-model="form.slot_id" class="form-select"><option value="" disabled>Select an available slot</option><option v-for="slot in candidateSlots" :key="slot.id" :value="String(slot.id)">{{ slot.date }} · {{ slot.start_time }}–{{ slot.end_time }} ({{ slot.available_seats }} seats)</option></select></template>
           <template v-else><label class="form-label">Examiner</label><select v-model="form.examiner_id" class="form-select"><option value="" disabled>Select an examiner assigned to this examination</option><option v-for="examiner in eligibleExaminers" :key="examiner.id" :value="String(examiner.id)">{{ examiner.fullname }}</option></select><small class="text-secondary">Examiner is stored on the slot, so this changes the examiner for all bookings in that slot.</small></template>

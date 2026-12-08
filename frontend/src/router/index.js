@@ -98,6 +98,11 @@ const routes = [
         component: ()=> import('../views/Examiner/BookedStudents.vue')
       },
       {
+        path: 'evaluate/:bookingId',
+        component: () => import('../views/Examiner/EvaluateStudent.vue'),
+        meta: { title: 'Evaluate Student' }
+      },
+      {
         
         path:'profile',
         component: ()=> import('../views/Examiner/Profile.vue')
@@ -118,6 +123,21 @@ const routes = [
         path: 'dashboard',
         component: () => import('../views/Student/StudentDashboard.vue'),
         meta: { title: 'Student Dashboard' }
+      },
+      {
+        path: 'examinations',
+        component: () => import('../views/Student/AvailableExaminations.vue'),
+        meta: { title: 'Available Examinations' }
+      },
+      {
+        path: 'bookings',
+        component: () => import('../views/Student/MyBookings.vue'),
+        meta: { title: 'My Bookings' }
+      },
+      {
+        path: 'results',
+        component: () => import('../views/Student/Results.vue'),
+        meta: { title: 'Published Results' }
       },
       {
         path: 'profile',

@@ -30,14 +30,15 @@
               <th>Capacity</th>
               <th>Available Seats</th>
               <th>Status</th>
+              <th>Actions</th>
             </tr>
           </thead>
           <tbody>
             <tr v-if="loading">
-              <td colspan="7" class="text-center py-4">Loading slots...</td>
+              <td colspan="8" class="text-center py-4">Loading slots...</td>
             </tr>
             <tr v-else-if="slots.length === 0">
-              <td colspan="7" class="text-center py-4">No slots found. Create a slot for an assigned examination.</td>
+              <td colspan="8" class="text-center py-4">No slots found. Create a slot for an assigned examination.</td>
             </tr>
             <tr v-for="slot in slots" :key="slot.id">
               <td>{{ slot.date }}</td>
@@ -47,6 +48,24 @@
               <td>{{ slot.capacity }}</td>
               <td>{{ slot.available_seats }}</td>
               <td><span class="badge rounded-pill" :class="statusClass(slot.status)">{{ slot.status }}</span></td>
+              <td>
+                <div class="d-flex gap-1">
+                  <button
+                    class="btn btn-outline-secondary btn-sm"
+                    :disabled="busy || !slot.can_edit"
+                    @click="openEdit(slot)"
+                  >
+                    Edit
+                  </button>
+                  <button
+                    class="btn btn-outline-danger btn-sm"
+                    :disabled="busy || !slot.can_edit"
+                    @click="deleteSlot(slot)"
+                  >
+                    Remove
+                  </button>
+                </div>
+              </td>
             </tr>
           </tbody>
         </table>
@@ -57,13 +76,13 @@
       <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
           <div class="modal-header">
-            <h5 class="modal-title">Create Slot</h5>
+            <h5 class="modal-title">{{ editingSlotId ? 'Update Slot' : 'Create Slot' }}</h5>
             <button class="btn-close" :disabled="busy" aria-label="Close" @click="closeModal" />
           </div>
-          <form @submit.prevent="createSlot">
+          <form @submit.prevent="saveSlot">
             <div class="modal-body">
               <label class="form-label">Examination *</label>
-              <select v-model="form.examination_id" class="form-select mb-3" required>
+              <select v-model="form.examination_id" class="form-select mb-3" :disabled="Boolean(editingSlotId)" required>
                 <option value="" disabled>Select examination</option>
                 <option v-for="exam in eligibleExaminations" :key="exam.id" :value="String(exam.id)">
                   {{ exam.examination_name }} — {{ exam.course_code }}
@@ -118,6 +137,7 @@ const error = ref('')
 const message = ref('')
 const modalError = ref('')
 const showModal = ref(false)
+const editingSlotId = ref(null)
 const eligibleExaminations = computed(() =>
   examinations.value.filter(exam => exam.status === 'Slot Creation')
 )
@@ -158,8 +178,24 @@ async function loadData() {
 }
 
 function openCreate() {
+  editingSlotId.value = null
   form.value = emptyForm()
   form.value.examination_id = String(eligibleExaminations.value[0]?.id || '')
+  modalError.value = ''
+  message.value = ''
+  showModal.value = true
+}
+
+function openEdit(slot) {
+  editingSlotId.value = slot.id
+  form.value = {
+    examination_id: String(slot.examination_id),
+    date: slot.date,
+    start_time: slot.start_time,
+    end_time: slot.end_time,
+    capacity: slot.capacity,
+    meeting_link: slot.meeting_link || ''
+  }
   modalError.value = ''
   message.value = ''
   showModal.value = true
@@ -169,7 +205,7 @@ function closeModal() {
   if (!busy.value) showModal.value = false
 }
 
-async function createSlot() {
+async function saveSlot() {
   if (!form.value.examination_id) {
     modalError.value = 'Select an examination.'
     return
@@ -186,19 +222,40 @@ async function createSlot() {
   busy.value = true
   modalError.value = ''
   try {
-    const result = await apiRequest('/examiner/slots', {
-      method: 'POST',
-      body: JSON.stringify({
-        ...form.value,
-        examination_id: Number(form.value.examination_id),
-        capacity: Number(form.value.capacity)
-      })
-    })
-    message.value = result.message || 'Slot created successfully.'
+    const isEditing = Boolean(editingSlotId.value)
+    const result = await apiRequest(
+      isEditing ? `/examiner/slots/${editingSlotId.value}` : '/examiner/slots',
+      {
+        method: isEditing ? 'PUT' : 'POST',
+        body: JSON.stringify({
+          ...form.value,
+          examination_id: Number(form.value.examination_id),
+          capacity: Number(form.value.capacity)
+        })
+      }
+    )
+    message.value = result.message || 'Slot saved successfully.'
     showModal.value = false
     await loadData()
   } catch (err) {
-    modalError.value = err.message || 'Could not create slot.'
+    modalError.value = err.message || 'Could not save slot.'
+  } finally {
+    busy.value = false
+  }
+}
+
+async function deleteSlot(slot) {
+  if (!window.confirm(`Remove the slot on ${slot.date} (${slot.start_time}-${slot.end_time})?`)) return
+
+  busy.value = true
+  error.value = ''
+  message.value = ''
+  try {
+    const result = await apiRequest(`/examiner/slots/${slot.id}`, { method: 'DELETE' })
+    message.value = result.message || 'Slot removed successfully.'
+    await loadData()
+  } catch (err) {
+    error.value = err.message || 'Could not remove slot.'
   } finally {
     busy.value = false
   }

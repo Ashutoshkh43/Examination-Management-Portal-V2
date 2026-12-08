@@ -4,7 +4,7 @@ from flask_cors import CORS
 
 from config import Config
 from controllers.database import db
-from models.models import User, Role
+from models.models import User, Role, Booking, BookingHistory
 
 
 app = Flask(__name__)
@@ -40,6 +40,15 @@ security = Security(app,user_datastore)
 
 with app.app_context():
     db.create_all()
+    if not BookingHistory.query.first():
+        for booking in Booking.query.order_by(Booking.booking_date).all():
+            db.session.add(BookingHistory(
+                booking=booking,
+                slot_id=booking.slot_id,
+                status=booking.status,
+                event_date=booking.booking_date,
+                details=booking.cancellation_reason
+            ))
     admin_role = user_datastore.find_or_create_role(
         name='admin',
         description='Administrator'
@@ -58,7 +67,7 @@ with app.app_context():
     if not admin:
         user_datastore.create_user(
             email=app.config['ADMIN_EMAIL'],
-            password=app.config['ADMIN_PASSWORD'],
+            password=utils.hash_password(app.config['ADMIN_PASSWORD']),
             roles=[admin_role]
         )
         print('Admin created successfully')

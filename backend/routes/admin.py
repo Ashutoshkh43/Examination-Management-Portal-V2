@@ -15,6 +15,7 @@ from models.models import (
     RubricMark,
     ExaminationSlot,
     Booking,
+    BookingHistory,
     Evaluation
 )
 
@@ -188,10 +189,11 @@ def create_examiner():
     if not examiner_role:
         return {
             'message': 'Examiner role is not configured.'
-        }, 500    
+        }, 500
+
     user = datastore.create_user(
         email=email,
-        password=hashed_password,
+        password=utils.hash_password(password),
         status='active',
         roles=[examiner_role]
     )
@@ -212,7 +214,7 @@ def create_examiner():
     db.session.commit()
 
     return {
-        'message': 'Examiner account created and is pending approval.',
+        'message': 'Examiner account created successfully.',
         'examiner': {
             'id': examiner.id,
             'fullname': examiner.fullname,
@@ -704,6 +706,9 @@ def update_student(student_id):
             'message': 'This registration number is already in use.'
         }, 409
 
+    if (semester or None) != student.semester:
+        student.courses = ''
+
     student.fullname = fullname
     student.registration_number = registration_number
     student.department = department or None
@@ -1167,6 +1172,39 @@ def delete_examination(examination_id):
     }, 200
 
 
+@admin_bp.route(
+    '/examinations/<int:examination_id>/status',
+    methods=['PATCH']
+)
+@auth_required('token')
+@roles_required('admin')
+def update_examination_status(examination_id):
+    data = request.get_json(silent=True) or {}
+    status = str(data.get('status') or '').strip()
+    allowed_statuses = [
+        'Draft',
+        'Slot Creation',
+        'Booking Open',
+        'Closed',
+        'Completed'
+    ]
+
+    if status not in allowed_statuses:
+        return {'message': 'Invalid examination status.'}, 400
+
+    examination = db.session.get(Examination, examination_id)
+    if not examination:
+        return {'message': 'Examination not found.'}, 404
+
+    examination.status = status
+    db.session.commit()
+
+    return {
+        'message': f'Examination status updated to {status}.',
+        'status': examination.status
+    }, 200
+
+
 # ==========================================
 # ALL EXAMINATION SLOTS
 # ==========================================
@@ -1422,7 +1460,15 @@ def get_all_bookings():
             'examiner_name': booking.slot.examiner.fullname if booking.slot.examiner else 'Not Assigned',
             'status': booking.status,
             'booking_date': booking.booking_date.isoformat(),
-            'cancellation_reason': booking.cancellation_reason
+            'cancellation_reason': booking.cancellation_reason,
+            'history': [{
+                'status': event.status,
+                'date': event.event_date.isoformat(),
+                'details': event.details,
+                'slot_date': event.slot.date.isoformat() if event.slot else None,
+                'start_time': event.slot.start_time.strftime('%H:%M') if event.slot else None,
+                'end_time': event.slot.end_time.strftime('%H:%M') if event.slot else None
+            } for event in booking.history]
         } for booking in bookings]
     }, 200
 
@@ -1461,6 +1507,12 @@ def reschedule_booking(booking_id):
     if new_slot.available_seats <= 0:
         new_slot.status = 'Full'
     booking.slot_id = new_slot.id
+    db.session.add(BookingHistory(
+        booking=booking,
+        slot_id=new_slot.id,
+        status='Rescheduled',
+        details=f'Booking moved from {old_slot.date} {old_slot.start_time} to {new_slot.date} {new_slot.start_time}.'
+    ))
     db.session.commit()
     return {'message': 'Booking rescheduled successfully.'}, 200
 
@@ -1501,7 +1553,15 @@ def reassign_booking_examiner(booking_id):
 
     # Examiner assignment belongs to the slot in the current data model, so
     # this updates the examiner shown for every booking in this slot.
+    old_examiner_name = slot.examiner.fullname if slot.examiner else 'Unassigned'
     slot.examiner_id = examiner.id
+    for booking in Booking.query.filter_by(slot_id=slot.id, status='Booked').all():
+        db.session.add(BookingHistory(
+            booking=booking,
+            slot_id=slot.id,
+            status='Examiner Reassigned',
+            details=f'Examiner changed from {old_examiner_name} to {examiner.fullname}.'
+        ))
     db.session.commit()
     return {'message': 'Slot examiner reassigned successfully.'}, 200
 
@@ -1520,6 +1580,12 @@ def cancel_booking(booking_id):
     booking.cancelled_at = datetime.utcnow()
     booking.cancellation_reason = 'Booking cancelled by administrator.'
     slot = booking.slot
+    db.session.add(BookingHistory(
+        booking=booking,
+        slot_id=slot.id,
+        status='Cancelled',
+        details=booking.cancellation_reason
+    ))
     slot.available_seats = min(
         slot.maximum_student_capacity, slot.available_seats + 1
     )
@@ -1700,6 +1766,16 @@ def publish_results():
     ).all()
     now = datetime.utcnow()
     for examination in examinations:
+        if not examination.results_published:
+            for evaluation in publishable_evaluations:
+                booking = evaluation.booking
+                if booking.examination_id == examination.id:
+                    db.session.add(BookingHistory(
+                        booking=booking,
+                        slot_id=booking.slot_id,
+                        status='Results Published',
+                        details='Examination results were published.'
+                    ))
         examination.results_published = True
         examination.published_at = now
     db.session.commit()
@@ -1791,13 +1867,8 @@ def reschedule_slot(slot_id):
     if not slot:
         return {'message': 'Examination slot not found.'}, 404
 
-    if slot.status == 'Cancelled':
-        return {'message': 'Cancelled slots cannot be rescheduled.'}, 400
-
-    if has_active_bookings(slot):
-        return {
-            'message': 'This slot has bookings. Rescheduling is not allowed.'
-        }, 400
+    if slot.status in ('Cancelled', 'Completed'):
+        return {'message': 'Cancelled or completed slots cannot be rescheduled.'}, 400
 
     date_value = data.get('date', '')
     start_value = data.get('start_time', '')
@@ -1830,9 +1901,17 @@ def reschedule_slot(slot_id):
             'message': 'The examiner already has another slot during this time.'
         }, 409
 
+    old_schedule = f'{slot.date} {slot.start_time}-{slot.end_time}'
     slot.date = new_date
     slot.start_time = new_start
     slot.end_time = new_end
+    for booking in Booking.query.filter_by(slot_id=slot.id, status='Booked').all():
+        db.session.add(BookingHistory(
+            booking=booking,
+            slot_id=slot.id,
+            status='Rescheduled',
+            details=f'Slot schedule changed from {old_schedule} to {new_date} {new_start}-{new_end}.'
+        ))
 
     db.session.commit()
 
@@ -1860,13 +1939,8 @@ def reassign_slot(slot_id):
     if not slot:
         return {'message': 'Examination slot not found.'}, 404
 
-    if slot.status == 'Cancelled':
-        return {'message': 'Cancelled slots cannot be reassigned.'}, 400
-
-    if has_active_bookings(slot):
-        return {
-            'message': 'This slot has bookings. Reassignment is not allowed.'
-        }, 400
+    if slot.status in ('Cancelled', 'Completed'):
+        return {'message': 'Cancelled or completed slots cannot be reassigned.'}, 400
 
     examiner_id = data.get('examiner_id')
 
@@ -1907,7 +1981,15 @@ def reassign_slot(slot_id):
             'message': 'The selected examiner already has another slot during this time.'
         }, 409
 
+    old_examiner_name = slot.examiner.fullname if slot.examiner else 'Unassigned'
     slot.examiner_id = examiner.id
+    for booking in Booking.query.filter_by(slot_id=slot.id, status='Booked').all():
+        db.session.add(BookingHistory(
+            booking=booking,
+            slot_id=slot.id,
+            status='Examiner Reassigned',
+            details=f'Examiner changed from {old_examiner_name} to {examiner.fullname}.'
+        ))
 
     db.session.commit()
 
@@ -1943,6 +2025,12 @@ def cancel_slot(slot_id):
         booking.status = 'Cancelled'
         booking.cancelled_at = datetime.utcnow()
         booking.cancellation_reason = 'Slot cancelled by administrator.'
+        db.session.add(BookingHistory(
+            booking=booking,
+            slot_id=booking.slot_id,
+            status='Cancelled',
+            details=booking.cancellation_reason
+        ))
 
     slot.status = 'Cancelled'
 

@@ -40,7 +40,7 @@ def login():
 
     if not utils.verify_password(password, user.password):
         # Upgrade accounts created before passwords were hashed on creation.
-        if 'admin' not in [role.name for role in user.roles] or user.password != password:
+        if user.password != password:
             return {
                 'message': 'Invalid email or password.'
             }, 401
@@ -120,7 +120,7 @@ def register_student():
 
     user = datastore.create_user(
         email=email,
-        password=password,
+        password=utils.hash_password(password),
         roles=[student_role]
     )
 

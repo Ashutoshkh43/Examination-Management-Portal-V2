@@ -80,7 +80,31 @@
                   </span>
                 </td>
                 <td>
-                  <div class="d-flex gap-1">
+                  <div class="d-flex flex-wrap gap-1">
+                    <button
+                      v-if="exam.status === 'Draft' || exam.status === 'Closed'"
+                      class="btn btn-outline-success btn-sm"
+                      :disabled="busy"
+                      @click="changeStatus(exam, 'Slot Creation')"
+                    >
+                      Open Slot Creation
+                    </button>
+                    <button
+                      v-if="exam.status === 'Slot Creation'"
+                      class="btn btn-outline-success btn-sm"
+                      :disabled="busy"
+                      @click="changeStatus(exam, 'Booking Open')"
+                    >
+                      Open Booking
+                    </button>
+                    <button
+                      v-if="exam.status === 'Slot Creation' || exam.status === 'Booking Open'"
+                      class="btn btn-outline-warning btn-sm"
+                      :disabled="busy"
+                      @click="changeStatus(exam, 'Closed')"
+                    >
+                      Close
+                    </button>
                     <button class="btn btn-outline-secondary btn-sm" :disabled="busy" @click="openEdit(exam)">
                       Edit
                     </button>
@@ -378,6 +402,24 @@ async function saveExam() {
     await loadData()
   } catch (err) {
     modalError.value = err.message || 'Could not save examination.'
+  } finally {
+    busy.value = false
+  }
+}
+
+async function changeStatus(exam, nextStatus) {
+  busy.value = true
+  error.value = ''
+  message.value = ''
+  try {
+    const result = await apiRequest(`/admin/examinations/${exam.id}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status: nextStatus })
+    })
+    message.value = result.message || 'Examination status updated.'
+    await loadData()
+  } catch (err) {
+    error.value = err.message || 'Could not update examination status.'
   } finally {
     busy.value = false
   }

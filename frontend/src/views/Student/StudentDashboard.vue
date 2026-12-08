@@ -5,7 +5,20 @@
       Home / student / Dashboard
     </div>
 
-    <h5 class="fw-bold mb-3">Dashboard</h5>
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+      <h5 class="fw-bold mb-0">Dashboard</h5>
+      <div class="d-flex flex-wrap gap-2">
+        <RouterLink class="btn btn-outline-primary btn-sm" to="/student/examinations">
+          Browse Examinations
+        </RouterLink>
+        <RouterLink class="btn btn-outline-primary btn-sm" to="/student/bookings">
+          Booking History
+        </RouterLink>
+        <RouterLink class="btn btn-outline-primary btn-sm" to="/student/results">
+          Published Results
+        </RouterLink>
+      </div>
+    </div>
 
     <div v-if="error" class="alert alert-danger">
       {{ error }}
@@ -14,7 +27,6 @@
     <div v-if="success" class="alert alert-success">
       {{ success }}
     </div>
-
     <div v-if="loading" class="text-center py-5">
       <div class="spinner-border text-primary"></div>
       <p class="text-muted mt-2">Loading dashboard...</p>
@@ -238,6 +250,7 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
+import { RouterLink } from 'vue-router'
 import { apiRequest } from '../../services/api.js'
 
 const loading = ref(true)

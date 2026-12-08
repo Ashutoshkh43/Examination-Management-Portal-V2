@@ -158,11 +158,22 @@ class Booking(db.Model):
     cancelled_at = db.Column(db.DateTime)
 
     evaluation = db.relationship('Evaluation', backref='booking', uselist=False)
+    history = db.relationship('BookingHistory', backref='booking', lazy=True, order_by='BookingHistory.event_date')
 
     __table_args__ = (
         db.UniqueConstraint('student_id', 'examination_id', name='unique_student_examination_booking'),
     )
 
+
+class BookingHistory(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    booking_id = db.Column(db.Integer, db.ForeignKey('booking.id'), nullable=False)
+    slot_id = db.Column(db.Integer, db.ForeignKey('examination_slot.id'))
+    status = db.Column(db.String(30), nullable=False)
+    event_date = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    details = db.Column(db.String(500))
+
+    slot = db.relationship('ExaminationSlot')
 
 class Evaluation(db.Model):
     id = db.Column(db.Integer, primary_key=True)
