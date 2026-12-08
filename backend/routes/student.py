@@ -62,8 +62,14 @@ def student_dashboard():
     now = datetime.now()
     today = date.today()
 
-    available_examinations = Examination.query.filter_by(
-        status='Booking Open'
+    current_term_courses = {
+        code.strip()
+        for code in (student.courses or '').split(',')
+        if code.strip()
+    }
+    available_examinations = Examination.query.join(Course).filter(
+        Examination.status == 'Booking Open',
+        Course.course_code.in_(current_term_courses)
     ).count()
 
     my_bookings = Booking.query.filter_by(
@@ -322,7 +328,16 @@ def get_student_examinations():
     exam_type = str(request.args.get('examination_type') or '').strip()
     status_filter = str(request.args.get('status') or '').strip()
 
-    query = Examination.query.join(Course).filter(Examination.status != 'Draft')
+    current_term_courses = {
+        code.strip()
+        for code in (student.courses or '').split(',')
+        if code.strip()
+    }
+
+    query = Examination.query.join(Course).filter(
+        Examination.status != 'Draft',
+        Course.course_code.in_(current_term_courses)
+    )
     if course_id:
         query = query.filter(Examination.course_id == course_id)
     if exam_type:
@@ -405,6 +420,14 @@ def get_examination_slots(examination_id):
     exam = db.session.get(Examination, examination_id)
     if not exam or exam.status == 'Draft':
         return {'message': 'Examination not found.'}, 404
+
+    current_term_courses = {
+        code.strip()
+        for code in (student.courses or '').split(',')
+        if code.strip()
+    }
+    if exam.course.course_code not in current_term_courses:
+        return {'message': 'This examination is not part of your current registered courses.'}, 403
 
     my_booking = Booking.query.filter(
         Booking.student_id == student.id,
@@ -489,6 +512,14 @@ def create_booking():
         return {'message': 'Selected examination slot is not available.'}, 404
 
     exam = slot.examination
+    current_term_courses = {
+        code.strip()
+        for code in (student.courses or '').split(',')
+        if code.strip()
+    }
+    if exam.course.course_code not in current_term_courses:
+        return {'message': 'You can only book examinations for your current registered courses.'}, 403
+
     if not student.semester:
         return {'message': 'Ask the administrator to assign your current semester before booking.'}, 400
     if exam.status != 'Booking Open':
