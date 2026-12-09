@@ -3,7 +3,10 @@
     <div class="small text-secondary mb-1">Home / admin / Results</div>
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
       <h3 class="mb-0">Publish Results</h3>
-      <button class="btn btn-primary btn-sm" :disabled="busy || publishableCount === 0" @click="publishResults">Publish Results</button>
+      <div class="d-flex gap-2">
+        <button class="btn btn-outline-danger btn-sm" :disabled="busy || publishedCount === 0" @click="unpublishResults">Unpublish Results</button>
+        <button class="btn btn-primary btn-sm" :disabled="busy || publishableCount === 0" @click="publishResults">Publish Results</button>
+      </div>
     </div>
     <div v-if="message" class="alert alert-success py-2">{{ message }}</div>
     <div v-if="error" class="alert alert-danger py-2">{{ error }}</div>
@@ -65,6 +68,7 @@ const cards = computed(() => [
   { label: 'Published', value: results.value.filter(row => row.result_published).length },
   { label: 'Awaiting Evaluation', value: results.value.filter(row => row.evaluation_status === 'Pending').length }
 ])
+const publishedCount = computed(() => results.value.filter(row => row.result_published).length)
 const publishableCount = computed(() => results.value.filter(row => ['Submitted', 'Evaluated'].includes(row.evaluation_status) && !row.result_published).length)
 const visibleResults = computed(() => {
   const q = search.value.trim().toLowerCase()
@@ -78,6 +82,19 @@ async function loadResults() {
   finally { loading.value = false }
 }
 function view(row) { selected.value = row }
+async function unpublishResults() {
+  if (!window.confirm('Unpublish all examination results? Examiners will be able to reevaluate them.')) return
+  busy.value = true; error.value = ''; message.value = ''
+  try {
+    const data = await apiRequest('/admin/results/unpublish', { method: 'POST' })
+    message.value = data.message || 'Results unpublished.'
+    await loadResults()
+  } catch (err) {
+    error.value = err.message || 'Could not unpublish results.'
+  } finally {
+    busy.value = false
+  }
+}
 async function publishResults() {
   if (!window.confirm('Publish all submitted examination results?')) return
   busy.value = true; error.value = ''; message.value = ''

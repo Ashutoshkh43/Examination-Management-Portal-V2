@@ -1785,6 +1785,40 @@ def publish_results():
     }, 200
 
 
+@admin_bp.route('/results/unpublish', methods=['POST'])
+@auth_required('token')
+@roles_required('admin')
+def unpublish_results():
+    examinations = Examination.query.filter_by(results_published=True).all()
+    if not examinations:
+        return {'message': 'There are no published results to unpublish.', 'unpublished_count': 0}, 400
+
+    for examination in examinations:
+        examination.results_published = False
+        examination.published_at = None
+        evaluations = Evaluation.query.join(
+            Booking, Evaluation.booking_id == Booking.id
+        ).filter(
+            Booking.examination_id == examination.id,
+            Evaluation.status.in_(['Submitted', 'Evaluated'])
+        ).all()
+
+        for evaluation in evaluations:
+            booking = evaluation.booking
+            db.session.add(BookingHistory(
+                booking=booking,
+                slot_id=booking.slot_id,
+                status='Results Unpublished',
+                details='Examination results were unpublished by an administrator.'
+            ))
+
+    db.session.commit()
+    return {
+        'message': 'Results unpublished successfully.',
+        'unpublished_count': len(examinations)
+    }, 200
+
+
 @admin_bp.route('/reports', methods=['GET'])
 @auth_required('token')
 @roles_required('admin')

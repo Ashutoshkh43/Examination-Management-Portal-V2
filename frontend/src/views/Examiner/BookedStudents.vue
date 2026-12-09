@@ -112,10 +112,10 @@
                 <td>
                   <button
                     class="btn btn-primary btn-sm"
-                    :disabled="isEvaluated(student)"
+                    :disabled="student.results_published"
                     @click="evaluateStudent(student)"
                   >
-                    Evaluate
+                    {{ student.results_published ? 'Published' : student.evaluation_status === 'Evaluated' ? 'Reevaluate' : 'Evaluate' }}
                   </button>
                 </td>
 
@@ -182,15 +182,6 @@ const filteredStudents = computed(() => {
 })
 
 
-// Check whether student is already evaluated
-function isEvaluated(student) {
-  return (
-    student.evaluation_status &&
-    ['evaluated', 'submitted'].includes(student.evaluation_status.toLowerCase())
-  )
-}
-
-
 // Booking status badge
 function bookingStatusClass(status) {
   if (status === 'Booked') return 'badge-booked'
@@ -229,8 +220,6 @@ async function loadBookings() {
 
 // Open evaluation page
 function evaluateStudent(student) {
-  if (isEvaluated(student)) return
-
   router.push(`/examiner/evaluate/${student.booking_id}`)
 }
 

@@ -391,15 +391,6 @@ def mark_examination_completed(examination_id):
     if examination.status == 'Completed':
         return {'message': 'This examination is already completed.'}, 400
 
-    pending_count = get_pending_evaluation_count(examination_id=examination.id)
-    if pending_count > 0:
-        return {
-            'message': (
-                f'{pending_count} student evaluation(s) are still pending. '
-                'Complete those evaluations before marking the examination as completed.'
-            )
-        }, 400
-
     examination.status = 'Completed'
 
     exam_slots = ExaminationSlot.query.filter_by(
@@ -460,6 +451,7 @@ def get_examiner_bookings():
             'evaluation_status': (
                 evaluation.status if evaluation else 'Pending'
             ),
+            'results_published': slot.examination.results_published,
             'total_marks': evaluation.total_marks if evaluation else None
         })
 
