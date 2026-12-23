@@ -7,12 +7,25 @@
             <div class="text-secondary small mb-1">
                 Home / admin / Dashboard
             </div>
-
+            <!-- Error Message -->
+        <div v-if="error" class="alert alert-danger mt-3 mb-0">
+            {{ error }}
+        </div>
             <h6 class="fw-bold mb-0">Dashboard</h6>
             <div class="d-flex flex-wrap gap-2 mt-3">
                 <RouterLink class="btn btn-outline-primary btn-sm" to="/admin/slots">Manage slots</RouterLink>
                 <RouterLink class="btn btn-outline-primary btn-sm" to="/admin/bookings">Manage bookings</RouterLink>
                 <RouterLink class="btn btn-outline-primary btn-sm" to="/admin/rubrics">Manage rubrics</RouterLink>
+                <button
+                    class="btn btn-primary btn-sm"
+                    :disabled="sendingReminders"
+                    @click="sendReminderNotifications"
+                >
+                    {{ sendingReminders ? 'Sending Notifications...' : 'Send Notification' }}
+                </button>
+            </div>
+            <div v-if="reminderMessage" class="alert alert-info py-2 mt-2 mb-0 small">
+                {{ reminderMessage }}
             </div>
         </div>
 
@@ -224,10 +237,7 @@
 
         </div>
 
-        <!-- Error Message -->
-        <div v-if="error" class="alert alert-danger mt-3 mb-0">
-            {{ error }}
-        </div>
+        
 
     </div>
 </template>
@@ -242,6 +252,8 @@ const recentActivities = ref([])
 const examinationStatuses = ref([])
 const bookingStatuses = ref([])
 const error = ref('')
+const sendingReminders = ref(false)
+const reminderMessage = ref('')
 
 function getExamWidth(count) {
     const total = examinationStatuses.value.reduce(
@@ -272,6 +284,44 @@ function loadDashboard() {
         .catch((err) => {
             error.value = err.message || 'Unable to load dashboard data.'
         })
+}
+
+function pollReminderStatus(taskId) {
+    const timer = setInterval(async () => {
+        try {
+            const status = await apiRequest(`/admin/reminders/status/${taskId}`)
+            if (status.state === 'SUCCESS') {
+                clearInterval(timer)
+                sendingReminders.value = false
+                const r = status.result || {}
+                reminderMessage.value = `Reminders complete (${r.reminder_date || 'tomorrow'}): ${r.sent ?? 0} sent, ${r.skipped ?? 0} skipped, ${r.failed ?? 0} failed.`
+            } else if (status.state === 'FAILURE') {
+                clearInterval(timer)
+                sendingReminders.value = false
+                error.value = status.error || 'Reminder job failed.'
+                reminderMessage.value = ''
+            }
+        } catch (err) {
+            clearInterval(timer)
+            sendingReminders.value = false
+            error.value = err.message || 'Unable to check reminder status.'
+            reminderMessage.value = ''
+        }
+    }, 1500)
+}
+
+async function sendReminderNotifications() {
+    error.value = ''
+    reminderMessage.value = 'Starting reminder notification job...'
+    sendingReminders.value = true
+    try {
+        const data = await apiRequest('/admin/reminders/send', { method: 'POST' })
+        pollReminderStatus(data.task_id)
+    } catch (err) {
+        sendingReminders.value = false
+        reminderMessage.value = ''
+        error.value = err.message || 'Unable to start reminder job.'
+    }
 }
 
 onMounted(() => {

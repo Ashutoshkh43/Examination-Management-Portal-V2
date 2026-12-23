@@ -125,7 +125,7 @@
               <p><strong>Examination:</strong> {{ selectedSlot?.examination_name }}</p>
               <p><strong>Examiner:</strong> {{ selectedSlot?.examiner_name || 'Not Assigned' }}</p>
               <p><strong>Date:</strong> {{ selectedSlot?.date }}</p>
-              <p><strong>Time:</strong> {{ selectedSlot?.start_time }}–{{ selectedSlot?.end_time }}</p>
+              <p><strong>Time:</strong> {{ selectedSlot?.start_time }}--{{ selectedSlot?.end_time }}</p>
               <p><strong>Booked:</strong> {{ selectedSlot?.booked_count }} of {{ selectedSlot?.capacity }}</p>
               <p><strong>Meeting link:</strong> {{ selectedSlot?.meeting_link || '—' }}</p>
             </div>

@@ -2,3 +2,6 @@ venv
 config.py
 instance
 __pycache__
+celerybeat-schedule
+celerybeat-schedule-shm
+celerybeat-schedule-wal

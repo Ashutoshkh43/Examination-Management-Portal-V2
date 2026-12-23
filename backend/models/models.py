@@ -199,3 +199,31 @@ class RubricMark(db.Model):
     __table_args__ = (
         db.UniqueConstraint('evaluation_id', 'rubric_id', name='unique_evaluation_rubric'),
     )
+
+
+class ExaminationReminder(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    booking_id = db.Column(db.Integer,db.ForeignKey('booking.id'),nullable=False)
+    reminder_date = db.Column(db.Date, nullable=False)
+    status = db.Column(db.String(20),default='Pending',nullable=False)
+    sent_at = db.Column(db.DateTime)
+    error_message = db.Column(db.Text)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    __table_args__ = (db.UniqueConstraint(
+            'booking_id',
+            'reminder_date',
+            name='unique_booking_reminder'
+        ),
+    )
+
+
+class BackgroundJob(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    job_type = db.Column(db.String(50), nullable=False)
+    celery_task_id = db.Column(db.String(100), unique=True)
+    status = db.Column(db.String(20), default='Pending', nullable=False)
+    file_path = db.Column(db.String(500))
+    error_message = db.Column(db.Text)
+    created_by = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    completed_at = db.Column(db.DateTime)

@@ -1,8 +1,9 @@
 from datetime import datetime, date, time
-from flask import Blueprint, request, current_app
+from flask import Blueprint, request, current_app,jsonify
 from flask_security import auth_required, roles_required, utils
-
 from controllers.database import db
+from flask_security import current_user
+from models.models import BackgroundJob
 
 from models.models import (
     User,
@@ -2073,3 +2074,173 @@ def cancel_slot(slot_id):
     return {
         'message': 'Examination slot cancelled successfully.'
     }, 200
+
+
+@admin_bp.route('/reminders/send', methods=['POST'])
+@auth_required('token')
+@roles_required('admin')
+def trigger_exam_reminders():
+    from tasks.reminders import send_exam_reminders
+    task = send_exam_reminders.delay()
+    return {
+        'message': 'Exam reminder job started',
+        'task_id': task.id
+    }, 202
+
+
+@admin_bp.route('/reminders/status/<task_id>', methods=['GET'])
+@auth_required('token')
+@roles_required('admin')
+def get_exam_reminder_status(task_id):
+    from celery_app import celery
+    result = celery.AsyncResult(task_id)
+    response = {
+        'task_id': task_id,
+        'state': result.state
+    }
+    if result.state == 'SUCCESS':
+        response['result'] = result.result
+    elif result.state == 'FAILURE':
+        response['error'] = str(result.info)
+    return response, 200
+
+
+@admin_bp.route('/reports/monthly', methods=['POST'])
+@auth_required('token')
+@roles_required('admin')
+def trigger_monthly_report():        
+    data = request.get_json(silent=True) or {}
+    now = datetime.utcnow()
+    try:
+        year = int(data.get('year', now.year))
+        month = int(data.get('month', now.month))
+        if not (1 <= month <= 12):
+            return jsonify({'message': 'Month must be between 1 and 12.'}), 400
+    except (TypeError, ValueError):
+        return jsonify({'message': 'Invalid year or month.'}), 400
+
+    job = BackgroundJob(
+        job_type='monthly_report_pdf',
+        status='Pending',
+        created_by=current_user.id,
+    )
+    db.session.add(job)
+    db.session.commit()
+
+    task = generate_monthly_report_pdf.delay(job.id, year, month)
+    job.celery_task_id = task.id
+    db.session.commit()
+
+    return jsonify({
+        'message': 'Monthly report generation started.',
+        'job_id': job.id,
+        'task_id': task.id,
+        'status': job.status,
+    }), 202
+
+
+@admin_bp.route('/reports/monthly/status/<int:job_id>', methods=['GET'])
+@auth_required('token')
+@roles_required('admin')
+def get_monthly_report_status(job_id):
+    from models.models import BackgroundJob
+    job = BackgroundJob.query.filter_by(id=job_id, job_type='monthly_report_pdf').first()
+    if not job:
+        return jsonify({'message': 'Report job not found.'}), 404
+
+    return jsonify({
+        'job_id': job.id,
+        'status': job.status,
+        'error_message': job.error_message,
+        'created_at': job.created_at.isoformat() if job.created_at else None,
+        'completed_at': job.completed_at.isoformat() if job.completed_at else None,
+    }), 200
+
+
+@admin_bp.route('/reports/monthly/download/<int:job_id>', methods=['GET'])
+@auth_required('token')
+@roles_required('admin')
+def download_monthly_report(job_id):
+    import os
+    from flask import send_file
+
+    job = BackgroundJob.query.filter_by(id=job_id, job_type='monthly_report_pdf').first()
+    if not job:
+        return jsonify({'message': 'Report job not found.'}), 404
+    if job.status != 'Completed' or not job.file_path or not os.path.exists(job.file_path):
+        return jsonify({'message': 'Report is not ready for download.'}), 400
+
+    return send_file(
+        job.file_path,
+        mimetype='application/pdf',
+        as_attachment=True,
+        download_name=os.path.basename(job.file_path),
+    )
+
+
+@admin_bp.route('/exports/csv', methods=['POST'])
+@auth_required('token')
+@roles_required('admin')
+def trigger_csv_export():
+    from flask_security import current_user
+    from models.models import BackgroundJob
+    from tasks.export_tasks import export_examination_records_csv
+
+    job = BackgroundJob(
+        job_type='csv_export',
+        status='Pending',
+        created_by=current_user.id,
+    )
+    db.session.add(job)
+    db.session.commit()
+
+    task = export_examination_records_csv.delay(job.id)
+    job.celery_task_id = task.id
+    db.session.commit()
+
+    return jsonify({
+        'message': 'CSV export started.',
+        'job_id': job.id,
+        'task_id': task.id,
+        'status': job.status,
+    }), 202
+
+
+@admin_bp.route('/exports/csv/status/<int:job_id>', methods=['GET'])
+@auth_required('token')
+@roles_required('admin')
+def get_csv_export_status(job_id):
+    from models.models import BackgroundJob
+    job = BackgroundJob.query.filter_by(id=job_id, job_type='csv_export').first()
+    if not job:
+        return jsonify({'message': 'CSV export job not found.'}), 404
+
+    return jsonify({
+        'job_id': job.id,
+        'status': job.status,
+        'error_message': job.error_message,
+        'created_at': job.created_at.isoformat() if job.created_at else None,
+        'completed_at': job.completed_at.isoformat() if job.completed_at else None,
+    }), 200
+
+
+@admin_bp.route('/exports/csv/download/<int:job_id>', methods=['GET'])
+@auth_required('token')
+@roles_required('admin')
+def download_csv_export(job_id):
+    import os
+    from flask import send_file
+    from models.models import BackgroundJob
+
+    job = BackgroundJob.query.filter_by(id=job_id, job_type='csv_export').first()
+    if not job:
+        return jsonify({'message': 'CSV export job not found.'}), 404
+    if job.status != 'Completed' or not job.file_path or not os.path.exists(job.file_path):
+        return jsonify({'message': 'CSV export is not ready for download.'}), 400
+
+    return send_file(
+        job.file_path,
+        mimetype='text/csv',
+        as_attachment=True,
+        download_name=os.path.basename(job.file_path),
+    )

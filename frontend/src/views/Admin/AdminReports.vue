@@ -18,6 +18,65 @@
     <!-- Error banner -->
     <div v-if="error" class="alert alert-danger py-2">{{ error }}</div>
 
+    <!-- Monthly PDF Report Generator -->
+    <div class="card mb-3">
+      <div class="card-body d-flex flex-wrap align-items-end gap-3">
+        <div>
+          <label class="form-label small mb-1">Month</label>
+          <select v-model.number="selectedMonth" class="form-select form-select-sm">
+            <option v-for="m in 12" :key="m" :value="m">{{ m }}</option>
+          </select>
+        </div>
+        <div>
+          <label class="form-label small mb-1">Year</label>
+          <input
+            v-model.number="selectedYear"
+            type="number"
+            min="2020"
+            max="2100"
+            class="form-control form-control-sm"
+            style="width: 100px"
+          />
+        </div>
+        <button
+          class="btn btn-primary btn-sm"
+          :disabled="generatingPdf"
+          @click="generateMonthlyPdf"
+        >
+          {{ generatingPdf ? 'Generating PDF...' : 'Generate Monthly PDF' }}
+        </button>
+        <button
+          v-if="pdfJobStatus === 'Completed' && pdfJobId"
+          class="btn btn-success btn-sm"
+          @click="downloadMonthlyPdf"
+        >
+          Download PDF
+        </button>
+        <span v-if="pdfStatusText" class="small text-secondary">
+          {{ pdfStatusText }}
+        </span>
+        <div class="ms-auto d-flex align-items-center gap-2">
+          <button
+            class="btn btn-outline-primary btn-sm"
+            :disabled="exportingCsv"
+            @click="exportCsv"
+          >
+            {{ exportingCsv ? 'Exporting CSV...' : 'Export CSV' }}
+          </button>
+          <button
+            v-if="csvJobStatus === 'Completed' && csvJobId"
+            class="btn btn-success btn-sm"
+            @click="downloadCsv"
+          >
+            Download CSV
+          </button>
+          <span v-if="csvStatusText" class="small text-secondary">
+            {{ csvStatusText }}
+          </span>
+        </div>
+      </div>
+    </div>
+
     <!-- Summary cards -->
     <div class="row g-3 mb-3">
       <div
@@ -224,6 +283,150 @@ import { apiRequest } from '../../services/api.js'
 const report = ref({})
 const loading = ref(false)
 const error = ref('')
+
+const now = new Date()
+const selectedMonth = ref(now.getMonth() + 1)
+const selectedYear = ref(now.getFullYear())
+const generatingPdf = ref(false)
+const pdfJobId = ref(null)
+const pdfJobStatus = ref('')
+const pdfStatusText = ref('')
+const exportingCsv = ref(false)
+const csvJobId = ref(null)
+const csvJobStatus = ref('')
+const csvStatusText = ref('')
+
+function pollMonthlyPdfStatus(jobId) {
+  const timer = setInterval(async () => {
+    try {
+      const data = await apiRequest(`/admin/reports/monthly/status/${jobId}`)
+      pdfJobStatus.value = data.status
+      pdfStatusText.value = `Status: ${data.status}`
+      if (data.status === 'Completed') {
+        clearInterval(timer)
+        generatingPdf.value = false
+      } else if (data.status === 'Failed') {
+        clearInterval(timer)
+        generatingPdf.value = false
+        error.value = data.error_message || 'Monthly PDF generation failed.'
+      }
+    } catch (err) {
+      clearInterval(timer)
+      generatingPdf.value = false
+      error.value = err.message || 'Unable to check PDF status.'
+    }
+  }, 1500)
+}
+
+async function generateMonthlyPdf() {
+  error.value = ''
+  generatingPdf.value = true
+  pdfJobStatus.value = 'Pending'
+  pdfStatusText.value = 'Status: Pending'
+  try {
+    const data = await apiRequest('/admin/reports/monthly', {
+      method: 'POST',
+      body: JSON.stringify({
+        year: selectedYear.value,
+        month: selectedMonth.value,
+      }),
+    })
+    pdfJobId.value = data.job_id
+    pollMonthlyPdfStatus(data.job_id)
+  } catch (err) {
+    generatingPdf.value = false
+    pdfStatusText.value = ''
+    error.value = err.message || 'Unable to start monthly PDF generation.'
+  }
+}
+
+async function downloadMonthlyPdf() {
+  if (!pdfJobId.value) return
+  try {
+    const token = localStorage.getItem('emp_token') || ''
+    const response = await fetch(
+      `http://127.0.0.1:5000/api/admin/reports/monthly/download/${pdfJobId.value}`,
+      { headers: { 'Authentication-Token': token } }
+    )
+    if (!response.ok) {
+      throw new Error('Failed to download PDF.')
+    }
+    const blob = await response.blob()
+    const url = window.URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `monthly_report_${selectedYear.value}_${String(selectedMonth.value).padStart(2, '0')}.pdf`
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    window.URL.revokeObjectURL(url)
+  } catch (err) {
+    error.value = err.message || 'Unable to download PDF.'
+  }
+}
+
+function pollCsvStatus(jobId) {
+  const timer = setInterval(async () => {
+    try {
+      const data = await apiRequest(`/admin/exports/csv/status/${jobId}`)
+      csvJobStatus.value = data.status
+      csvStatusText.value = `CSV: ${data.status}`
+      if (data.status === 'Completed') {
+        clearInterval(timer)
+        exportingCsv.value = false
+      } else if (data.status === 'Failed') {
+        clearInterval(timer)
+        exportingCsv.value = false
+        error.value = data.error_message || 'CSV export failed.'
+      }
+    } catch (err) {
+      clearInterval(timer)
+      exportingCsv.value = false
+      error.value = err.message || 'Unable to check CSV status.'
+    }
+  }, 1500)
+}
+
+async function exportCsv() {
+  error.value = ''
+  exportingCsv.value = true
+  csvJobStatus.value = 'Pending'
+  csvStatusText.value = 'CSV: Pending'
+  try {
+    const data = await apiRequest('/admin/exports/csv', { method: 'POST' })
+    csvJobId.value = data.job_id
+    pollCsvStatus(data.job_id)
+  } catch (err) {
+    exportingCsv.value = false
+    csvStatusText.value = ''
+    error.value = err.message || 'Unable to start CSV export.'
+  }
+}
+
+async function downloadCsv() {
+  if (!csvJobId.value) return
+  try {
+    const token = localStorage.getItem('emp_token') || ''
+    const response = await fetch(
+      `http://127.0.0.1:5000/api/admin/exports/csv/download/${csvJobId.value}`,
+      { headers: { 'Authentication-Token': token } }
+    )
+    if (!response.ok) {
+      throw new Error('Failed to download CSV.')
+    }
+    const blob = await response.blob()
+    const url = window.URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `examination_records_job_${csvJobId.value}.csv`
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    window.URL.revokeObjectURL(url)
+  } catch (err) {
+    error.value = err.message || 'Unable to download CSV.'
+  }
+}
 
 /* ------------------------------------------------------------------
  * Derived data

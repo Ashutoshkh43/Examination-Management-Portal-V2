@@ -4,7 +4,7 @@ from flask_cors import CORS
 
 from config import Config
 from controllers.database import db
-from models.models import User, Role, Booking, BookingHistory
+from models.models import User, Role, Booking, BookingHistory, ExaminationReminder, BackgroundJob
 
 
 app = Flask(__name__)
