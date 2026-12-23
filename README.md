@@ -290,3 +290,38 @@ it has been separately hardened for production. Before deployment:
     password-hashing settings.
 -   Protect database backups and any student or examination data.
 -   Do not expose development configuration or debug mode in production.
+
+## Running the Application (WSL / Ubuntu)
+
+1. **Redis** (runs as a background service):
+   ```bash
+   sudo service redis-server start
+   redis-cli ping
+   ```
+2. **MailHog** (Terminal 1 — Web UI at `http://localhost:8025`):
+   ```bash
+   ~/go/bin/MailHog
+   ```
+3. **Celery Worker** (Terminal 2 — must run from `backend/`):
+   ```bash
+   cd ~/Examination-Management-Portal-V2/backend
+   source venv/bin/activate
+   celery -A celery_app.celery worker --loglevel=info
+   ```
+4. **Celery Beat** (Terminal 3 — optional, for daily 8:00 AM IST reminders):
+   ```bash
+   cd ~/Examination-Management-Portal-V2/backend
+   source venv/bin/activate
+   celery -A celery_app.celery beat --loglevel=info
+   ```
+5. **Flask Backend** (Terminal 4 — `http://127.0.0.1:5000`):
+   ```bash
+   cd ~/Examination-Management-Portal-V2/backend
+   source venv/bin/activate
+   python app.py
+   ```
+6. **Vue Frontend** (Terminal 5 — `http://localhost:5173`):
+   ```bash
+   cd ~/Examination-Management-Portal-V2/frontend
+   npm run dev
+   ```
