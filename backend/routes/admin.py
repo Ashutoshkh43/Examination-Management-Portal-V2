@@ -1,8 +1,9 @@
+import os
 from datetime import datetime, date, time
-from flask import Blueprint, request, current_app,jsonify
-from flask_security import auth_required, roles_required, utils
+from flask import Blueprint, request, current_app, jsonify, send_file
+from flask_security import auth_required, roles_required, utils, current_user
 from controllers.database import db
-from flask_security import current_user
+from controllers.cache import cache
 from models.models import BackgroundJob
 
 from models.models import (
@@ -141,6 +142,18 @@ def create_examiner():
     fullname = str(data.get('fullname') or '').strip()
     email = str(data.get('email') or '').strip().lower()
     password = data.get('password', '')
+
+    from services.validation import is_valid_email, is_valid_phone, is_non_numeric_text
+    if not is_valid_email(email):
+        return {'message': 'Please enter a valid email address.'}, 400
+    if not is_non_numeric_text(fullname):
+        return {'message': 'Full name cannot be numbers only.'}, 400
+    if contact and not is_valid_phone(contact):
+        return {'message': 'Contact number must be digits only and at most 10 digits.'}, 400
+    if department and not is_non_numeric_text(department):
+        return {'message': 'Department cannot be numbers only.'}, 400
+    if designation and not is_non_numeric_text(designation):
+        return {'message': 'Designation cannot be numbers only.'}, 400
     employee_id = str(data.get('employee_id') or '').strip()
     contact = str(
         data.get('contact') or ''
@@ -165,6 +178,20 @@ def create_examiner():
                 'are required.'
             )
         }, 400
+
+    from services.validation import is_valid_email, is_non_numeric_text
+
+    if not is_valid_email(email):
+        return {'message': 'Please enter a valid email address.'}, 400
+
+    if not is_non_numeric_text(fullname):
+        return {'message': 'Full name cannot be numbers only.'}, 400
+
+    if department and not is_non_numeric_text(department):
+        return {'message': 'Department cannot be numbers only.'}, 400
+
+    if designation and not is_non_numeric_text(designation):
+        return {'message': 'Designation cannot be numbers only.'}, 400
 
     if len(password) < 8:
         return {
@@ -274,6 +301,18 @@ def update_examiner(examiner_id):
     ).strip()
 
     password = data.get('password', '')
+
+    from services.validation import is_valid_email, is_valid_phone, is_non_numeric_text
+    if not is_valid_email(email):
+        return {'message': 'Please enter a valid email address.'}, 400
+    if not is_non_numeric_text(fullname):
+        return {'message': 'Full name cannot be numbers only.'}, 400
+    if contact and not is_valid_phone(contact):
+        return {'message': 'Contact number must be digits only and at most 10 digits.'}, 400
+    if department and not is_non_numeric_text(department):
+        return {'message': 'Department cannot be numbers only.'}, 400
+    if designation and not is_non_numeric_text(designation):
+        return {'message': 'Designation cannot be numbers only.'}, 400
 
     if not fullname or not email or not employee_id:
         return {
@@ -391,6 +430,7 @@ def update_examiner_status(examiner_id):
 @admin_bp.route('/courses', methods=['GET'])
 @auth_required('token')
 @roles_required('admin')
+@cache.cached(timeout=300, key_prefix='admin_courses_list')
 def get_courses():
 
     courses = Course.query.order_by(
@@ -466,6 +506,7 @@ def create_course():
 
     db.session.add(course)
     db.session.commit()
+    cache.delete('admin_courses_list')
 
     return {
         'message': 'Course created successfully.',
@@ -544,6 +585,8 @@ def update_course(course_id):
     course.status = status
 
     db.session.commit()
+    cache.delete('admin_courses_list')
+    cache.delete('admin_examinations_list')
 
     return {
         'message': 'Course updated successfully.',
@@ -591,6 +634,8 @@ def delete_course(course_id):
 
     db.session.delete(course)
     db.session.commit()
+    cache.delete('admin_courses_list')
+    cache.delete('admin_examinations_list')
 
     return {
         'message': 'Course deleted successfully.'
@@ -773,6 +818,7 @@ def update_student_status(student_id):
 @admin_bp.route('/examinations', methods=['GET'])
 @auth_required('token')
 @roles_required('admin')
+@cache.cached(timeout=180, key_prefix='admin_examinations_list')
 def get_examinations():
 
     statuses = [
@@ -955,6 +1001,7 @@ def create_examination():
         status='active'
     ))
     db.session.commit()
+    cache.delete('admin_examinations_list')
 
     return {
         'message': 'Examination created successfully.',
@@ -1113,6 +1160,7 @@ def update_examination(examination_id):
         ))
 
     db.session.commit()
+    cache.delete('admin_examinations_list')
 
     return {
         'message': 'Examination updated successfully.'
@@ -1643,6 +1691,7 @@ def validate_rubric_payload(data):
 @admin_bp.route('/rubrics', methods=['GET'])
 @auth_required('token')
 @roles_required('admin')
+@cache.cached(timeout=300, key_prefix='admin_rubrics_list')
 def get_rubrics():
     rubrics = ExaminationRubric.query.join(Examination).order_by(
         Examination.examination_name, ExaminationRubric.id
@@ -1667,6 +1716,7 @@ def create_rubric():
     )
     db.session.add(rubric)
     db.session.commit()
+    cache.delete('admin_rubrics_list')
     return {'message': 'Rubric created successfully.', 'rubric': serialize_rubric(rubric)}, 201
 
 
@@ -1687,6 +1737,7 @@ def update_rubric(rubric_id):
     rubric.weightage = values['weightage']
     rubric.description = values['description']
     db.session.commit()
+    cache.delete('admin_rubrics_list')
     return {'message': 'Rubric updated successfully.', 'rubric': serialize_rubric(rubric)}, 200
 
 
@@ -1701,6 +1752,7 @@ def delete_rubric(rubric_id):
         return {'message': 'This rubric is already used in an evaluation and cannot be deleted.'}, 409
     db.session.delete(rubric)
     db.session.commit()
+    cache.delete('admin_rubrics_list')
     return {'message': 'Rubric deleted successfully.'}, 200
 
 
@@ -1814,6 +1866,7 @@ def unpublish_results():
             ))
 
     db.session.commit()
+    cache.delete('admin_examinations_list')
     return {
         'message': 'Results unpublished successfully.',
         'unpublished_count': len(examinations)
@@ -1949,6 +2002,7 @@ def reschedule_slot(slot_id):
         ))
 
     db.session.commit()
+    cache.delete('admin_examinations_list')
 
     return {
         'message': 'Examination slot rescheduled successfully.'
@@ -2027,6 +2081,7 @@ def reassign_slot(slot_id):
         ))
 
     db.session.commit()
+    cache.delete('admin_examinations_list')
 
     return {
         'message': 'Examiner reassigned successfully.'
@@ -2108,7 +2163,9 @@ def get_exam_reminder_status(task_id):
 @admin_bp.route('/reports/monthly', methods=['POST'])
 @auth_required('token')
 @roles_required('admin')
-def trigger_monthly_report():        
+def trigger_monthly_report():
+    from tasks.report_tasks import generate_monthly_report_pdf
+
     data = request.get_json(silent=True) or {}
     now = datetime.utcnow()
     try:
@@ -2118,6 +2175,20 @@ def trigger_monthly_report():
             return jsonify({'message': 'Month must be between 1 and 12.'}), 400
     except (TypeError, ValueError):
         return jsonify({'message': 'Invalid year or month.'}), 400
+
+    cache_key = f'monthly_report_pdf:{year}:{month}'
+    force = bool(data.get('force', False))
+    cached_job_id = None if force else cache.get(cache_key)
+    if cached_job_id:
+        cached_job = BackgroundJob.query.filter_by(id=cached_job_id, job_type='monthly_report_pdf').first()
+        if cached_job and cached_job.status == 'Completed' and cached_job.file_path and os.path.exists(cached_job.file_path):
+            return jsonify({
+                'message': 'Monthly report already generated (cached).',
+                'job_id': cached_job.id,
+                'task_id': cached_job.celery_task_id,
+                'status': 'Completed',
+                'cached': True,
+            }), 200
 
     job = BackgroundJob(
         job_type='monthly_report_pdf',
@@ -2130,6 +2201,7 @@ def trigger_monthly_report():
     task = generate_monthly_report_pdf.delay(job.id, year, month)
     job.celery_task_id = task.id
     db.session.commit()
+    cache.set(cache_key, job.id, timeout=3600)
 
     return jsonify({
         'message': 'Monthly report generation started.',
@@ -2143,7 +2215,6 @@ def trigger_monthly_report():
 @auth_required('token')
 @roles_required('admin')
 def get_monthly_report_status(job_id):
-    from models.models import BackgroundJob
     job = BackgroundJob.query.filter_by(id=job_id, job_type='monthly_report_pdf').first()
     if not job:
         return jsonify({'message': 'Report job not found.'}), 404
@@ -2182,9 +2253,22 @@ def download_monthly_report(job_id):
 @auth_required('token')
 @roles_required('admin')
 def trigger_csv_export():
-    from flask_security import current_user
-    from models.models import BackgroundJob
     from tasks.export_tasks import export_examination_records_csv
+
+    cache_key = 'csv_export:latest'
+    data = request.get_json(silent=True) or {}
+    force = bool(data.get('force', False))
+    cached_job_id = None if force else cache.get(cache_key)
+    if cached_job_id:
+        cached_job = BackgroundJob.query.filter_by(id=cached_job_id, job_type='csv_export').first()
+        if cached_job and cached_job.status == 'Completed' and cached_job.file_path and os.path.exists(cached_job.file_path):
+            return jsonify({
+                'message': 'CSV export already generated (cached).',
+                'job_id': cached_job.id,
+                'task_id': cached_job.celery_task_id,
+                'status': 'Completed',
+                'cached': True,
+            }), 200
 
     job = BackgroundJob(
         job_type='csv_export',
@@ -2197,6 +2281,7 @@ def trigger_csv_export():
     task = export_examination_records_csv.delay(job.id)
     job.celery_task_id = task.id
     db.session.commit()
+    cache.set(cache_key, job.id, timeout=3600)
 
     return jsonify({
         'message': 'CSV export started.',
@@ -2210,7 +2295,6 @@ def trigger_csv_export():
 @auth_required('token')
 @roles_required('admin')
 def get_csv_export_status(job_id):
-    from models.models import BackgroundJob
     job = BackgroundJob.query.filter_by(id=job_id, job_type='csv_export').first()
     if not job:
         return jsonify({'message': 'CSV export job not found.'}), 404
@@ -2228,10 +2312,6 @@ def get_csv_export_status(job_id):
 @auth_required('token')
 @roles_required('admin')
 def download_csv_export(job_id):
-    import os
-    from flask import send_file
-    from models.models import BackgroundJob
-
     job = BackgroundJob.query.filter_by(id=job_id, job_type='csv_export').first()
     if not job:
         return jsonify({'message': 'CSV export job not found.'}), 404
@@ -2244,3 +2324,41 @@ def download_csv_export(job_id):
         as_attachment=True,
         download_name=os.path.basename(job.file_path),
     )
+
+
+@admin_bp.route('/examiners/<int:examiner_id>', methods=['DELETE'])
+@auth_required('token')
+@roles_required('admin')
+def delete_examiner(examiner_id):
+    examiner = db.session.get(Examiner, examiner_id)
+    if not examiner:
+        return {'message': 'Examiner not found.'}, 404
+
+    if examiner.assignments or examiner.slots or examiner.evaluations:
+        return {'message': 'Cannot delete examiner with existing assignments, slots, or evaluations.'}, 409
+
+    user = examiner.user
+    db.session.delete(examiner)
+    if user:
+        db.session.delete(user)
+    db.session.commit()
+    return {'message': 'Examiner deleted successfully.'}, 200
+
+
+@admin_bp.route('/students/<int:student_id>', methods=['DELETE'])
+@auth_required('token')
+@roles_required('admin')
+def delete_student(student_id):
+    student = db.session.get(Student, student_id)
+    if not student:
+        return {'message': 'Student not found.'}, 404
+
+    if student.bookings or student.evaluations:
+        return {'message': 'Cannot delete student with existing bookings or evaluations.'}, 409
+
+    user = student.user
+    db.session.delete(student)
+    if user:
+        db.session.delete(user)
+    db.session.commit()
+    return {'message': 'Student deleted successfully.'}, 200

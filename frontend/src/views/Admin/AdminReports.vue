@@ -297,7 +297,10 @@ const csvJobStatus = ref('')
 const csvStatusText = ref('')
 
 function pollMonthlyPdfStatus(jobId) {
+  let attempts = 0
+  const maxAttempts = 10
   const timer = setInterval(async () => {
+    attempts += 1
     try {
       const data = await apiRequest(`/admin/reports/monthly/status/${jobId}`)
       pdfJobStatus.value = data.status
@@ -309,6 +312,11 @@ function pollMonthlyPdfStatus(jobId) {
         clearInterval(timer)
         generatingPdf.value = false
         error.value = data.error_message || 'Monthly PDF generation failed.'
+      } else if (attempts >= maxAttempts) {
+        clearInterval(timer)
+        generatingPdf.value = false
+        pdfStatusText.value = ''
+        error.value = 'PDF generation timed out. Check that Redis and the Celery worker are running.'
       }
     } catch (err) {
       clearInterval(timer)
@@ -332,6 +340,12 @@ async function generateMonthlyPdf() {
       }),
     })
     pdfJobId.value = data.job_id
+    if (data.status === 'Completed') {
+      pdfJobStatus.value = 'Completed'
+      pdfStatusText.value = data.cached ? 'Status: Completed (cached)' : 'Status: Completed'
+      generatingPdf.value = false
+      return
+    }
     pollMonthlyPdfStatus(data.job_id)
   } catch (err) {
     generatingPdf.value = false
@@ -366,7 +380,10 @@ async function downloadMonthlyPdf() {
 }
 
 function pollCsvStatus(jobId) {
+  let attempts = 0
+  const maxAttempts = 10
   const timer = setInterval(async () => {
+    attempts += 1
     try {
       const data = await apiRequest(`/admin/exports/csv/status/${jobId}`)
       csvJobStatus.value = data.status
@@ -378,6 +395,11 @@ function pollCsvStatus(jobId) {
         clearInterval(timer)
         exportingCsv.value = false
         error.value = data.error_message || 'CSV export failed.'
+      } else if (attempts >= maxAttempts) {
+        clearInterval(timer)
+        exportingCsv.value = false
+        csvStatusText.value = ''
+        error.value = 'CSV export timed out. Check that Redis and the Celery worker are running.'
       }
     } catch (err) {
       clearInterval(timer)
@@ -395,6 +417,12 @@ async function exportCsv() {
   try {
     const data = await apiRequest('/admin/exports/csv', { method: 'POST' })
     csvJobId.value = data.job_id
+    if (data.status === 'Completed') {
+      csvJobStatus.value = 'Completed'
+      csvStatusText.value = data.cached ? 'CSV: Completed (cached)' : 'CSV: Completed'
+      exportingCsv.value = false
+      return
+    }
     pollCsvStatus(data.job_id)
   } catch (err) {
     exportingCsv.value = false

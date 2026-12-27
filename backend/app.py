@@ -1,9 +1,10 @@
-from flask import Flask
+from flask import Flask,request, jsonify, redirect
 from flask_security import Security, SQLAlchemyUserDatastore, utils
 from flask_cors import CORS
 
 from config import Config
 from controllers.database import db
+from controllers.cache import cache
 from models.models import User, Role, Booking, BookingHistory, ExaminationReminder, BackgroundJob
 
 
@@ -33,6 +34,7 @@ CORS(
     }
 )
 db.init_app(app)
+cache.init_app(app)
 
 user_datastore = SQLAlchemyUserDatastore(db,User,Role)
 security = Security(app,user_datastore)

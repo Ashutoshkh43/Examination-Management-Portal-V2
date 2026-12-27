@@ -87,15 +87,11 @@ process.
 -   Pinia
 -   Bootstrap for styling
 
-### Planned infrastructure
+### Background Jobs & Caching
 
--   Redis for caching
--   Celery with Redis as the broker/backend for background and batch
-    jobs
-
-Redis and Celery are part of the project requirements; confirm their
-configuration and integration in the current working branch before
-relying on background jobs or cache functionality.
+-   Redis (DB 0: Celery broker, DB 1: Celery result backend, DB 2: Flask-Caching)
+-   Celery & Celery Beat for daily exam reminders, monthly PDF reports (ReportLab), and async CSV exports
+-   MailHog for local SMTP email testing (`127.0.0.1:1025`, Web UI `http://localhost:8025`)
 
 
 ## Prerequisites

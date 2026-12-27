@@ -287,7 +287,10 @@ function loadDashboard() {
 }
 
 function pollReminderStatus(taskId) {
+    let attempts = 0
+    const maxAttempts = 10
     const timer = setInterval(async () => {
+        attempts += 1
         try {
             const status = await apiRequest(`/admin/reminders/status/${taskId}`)
             if (status.state === 'SUCCESS') {
@@ -299,6 +302,11 @@ function pollReminderStatus(taskId) {
                 clearInterval(timer)
                 sendingReminders.value = false
                 error.value = status.error || 'Reminder job failed.'
+                reminderMessage.value = ''
+            } else if (attempts >= maxAttempts) {
+                clearInterval(timer)
+                sendingReminders.value = false
+                error.value = 'Reminder job timed out. Check that Redis and the Celery worker are running.'
                 reminderMessage.value = ''
             }
         } catch (err) {

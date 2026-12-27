@@ -116,6 +116,13 @@
                                                 examiner.status === 'active' ? 'Deactivate' : examiner.status === 'pending' ? 'Approve' : 'Activate'
                                             }}
                                         </button>
+                                        <button
+                                            class="btn btn-danger btn-sm"
+                                            :disabled="busy"
+                                            @click="deleteExaminer(examiner)"
+                                        >
+                                            Delete
+                                        </button>
                                     </div>
                                 </td>
                             </tr>
@@ -462,6 +469,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { apiRequest } from '../../services/api'
+import { isValidEmail, isValidPhone, isNonNumericText } from '../../utils/validation'
 
 const examiners = ref([])
 const search = ref('')
@@ -589,9 +597,31 @@ function closeModal() {
 
 // Create or update an examiner.
 function saveExaminer() {
-    busy.value = true
     modalError.value = ''
     message.value = ''
+
+    if (!isNonNumericText(form.value.fullname)) {
+        modalError.value = 'Full name is required and cannot be numbers only.'
+        return
+    }
+    if (!isValidEmail(form.value.email)) {
+        modalError.value = 'Please enter a valid email address.'
+        return
+    }
+    if (form.value.contact && !isValidPhone(String(form.value.contact))) {
+        modalError.value = 'Contact number must be digits only and at most 10 digits.'
+        return
+    }
+    if (form.value.department && !isNonNumericText(form.value.department)) {
+        modalError.value = 'Department cannot be numbers only.'
+        return
+    }
+    if (form.value.designation && !isNonNumericText(form.value.designation)) {
+        modalError.value = 'Designation cannot be numbers only.'
+        return
+    }
+
+    busy.value = true
 
     const isEditing = modalMode.value === 'edit'
 
@@ -648,6 +678,25 @@ function saveExaminer() {
         })
 }
 
+
+// Delete an examiner.
+async function deleteExaminer(examiner) {
+    if (!window.confirm(`Are you sure you want to delete ${examiner.fullname}?`)) {
+        return
+    }
+    busy.value = true
+    error.value = ''
+    message.value = ''
+    try {
+        const res = await apiRequest(`/admin/examiners/${examiner.id}`, { method: 'DELETE' })
+        message.value = res.message || 'Examiner deleted successfully.'
+        loadExaminers()
+    } catch (err) {
+        error.value = err.message || 'Unable to delete examiner.'
+    } finally {
+        busy.value = false
+    }
+}
 
 // Activate or deactivate an examiner.
 function changeStatus(examiner) {

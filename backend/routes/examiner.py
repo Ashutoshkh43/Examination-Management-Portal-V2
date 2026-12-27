@@ -687,14 +687,22 @@ def update_examiner_profile():
     department = str(data.get('department') or '').strip()
     designation = str(data.get('designation') or '').strip()
 
+    from services.validation import is_non_numeric_text
+
     if not fullname:
         return {'message': 'Full name is required.'}, 400
+    if not is_non_numeric_text(fullname):
+        return {'message': 'Full name cannot be numbers only.'}, 400
 
     if not department:
         return {'message': 'Department is required.'}, 400
+    if not is_non_numeric_text(department):
+        return {'message': 'Department cannot be numbers only.'}, 400
 
     if not designation:
         return {'message': 'Designation is required.'}, 400
+    if not is_non_numeric_text(designation):
+        return {'message': 'Designation cannot be numbers only.'}, 400
 
     examiner.fullname = fullname
     examiner.department = department

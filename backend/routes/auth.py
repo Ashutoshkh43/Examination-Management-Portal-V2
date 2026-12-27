@@ -118,6 +118,12 @@ def register_student():
             'message': 'Student role is not configured.'
         }, 500
 
+    from services.validation import is_valid_email, is_non_numeric_text
+    if not is_valid_email(email):
+        return {'message': 'Please enter a valid email address.'}, 400
+    if not is_non_numeric_text(fullname):
+        return {'message': 'Full name cannot be numbers only.'}, 400
+
     user = datastore.create_user(
         email=email,
         password=utils.hash_password(password),
@@ -154,6 +160,8 @@ def register_student():
 @auth_bp.route('/me', methods=['GET'])
 @auth_required('token')
 def get_current_user():
+    if not current_user.is_authenticated:
+        return {'message': 'Authentication required.'}, 401
     user_roles = [role.name for role in current_user.roles]
 
     return {

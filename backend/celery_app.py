@@ -14,8 +14,6 @@ celery = Celery(
     'emp',
     task_cls=FlaskContextTask,
     include=[
-    'tasks.test_task',
-    'tasks.email_tasks',
     'tasks.reminders',
     'tasks.report_tasks',
     'tasks.export_tasks'

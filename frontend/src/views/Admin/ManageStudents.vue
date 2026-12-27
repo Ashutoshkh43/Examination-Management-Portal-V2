@@ -120,6 +120,13 @@
                                                     : 'Activate'
                                             }}
                                         </button>
+                                        <button
+                                            class="btn btn-danger btn-sm"
+                                            :disabled="busy"
+                                            @click="deleteStudent(student)"
+                                        >
+                                            Delete
+                                        </button>
                                     </div>
                                 </td>
                             </tr>
@@ -563,6 +570,25 @@ function saveStudent() {
         })
 }
 
+
+// Delete a student.
+async function deleteStudent(student) {
+    if (!window.confirm(`Are you sure you want to delete ${student.fullname}?`)) {
+        return
+    }
+    busy.value = true
+    error.value = ''
+    message.value = ''
+    try {
+        const res = await apiRequest(`/admin/students/${student.id}`, { method: 'DELETE' })
+        message.value = res.message || 'Student deleted successfully.'
+        loadStudents()
+    } catch (err) {
+        error.value = err.message || 'Unable to delete student.'
+    } finally {
+        busy.value = false
+    }
+}
 
 // Activate or deactivate a student.
 function changeStatus(student) {

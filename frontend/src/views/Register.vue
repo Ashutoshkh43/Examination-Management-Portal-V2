@@ -201,6 +201,24 @@ const success = ref(false)
 function handleRegister() {
   message.value = ''
   success.value = false
+
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+  const fullname = String(form.fullname || '').trim()
+  const email = String(form.email || '').trim()
+
+  if (!fullname || /^\d+$/.test(fullname)) {
+    message.value = 'Full name is required and cannot be numbers only.'
+    return
+  }
+  if (!emailRegex.test(email)) {
+    message.value = 'Please enter a valid email address.'
+    return
+  }
+  if (form.phone && !/^\d{1,10}$/.test(String(form.phone).trim())) {
+    message.value = 'Phone number must be digits only and at most 10 digits.'
+    return
+  }
+
   loading.value = true
 
   auth.register(form)
