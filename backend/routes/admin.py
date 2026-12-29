@@ -142,6 +142,10 @@ def create_examiner():
     fullname = str(data.get('fullname') or '').strip()
     email = str(data.get('email') or '').strip().lower()
     password = data.get('password', '')
+    employee_id = str(data.get('employee_id') or '').strip()
+    contact = str(data.get('contact') or '').strip()
+    department = str(data.get('department') or '').strip()
+    designation = str(data.get('designation') or '').strip()
 
     from services.validation import is_valid_email, is_valid_phone, is_non_numeric_text
     if not is_valid_email(email):
@@ -154,16 +158,6 @@ def create_examiner():
         return {'message': 'Department cannot be numbers only.'}, 400
     if designation and not is_non_numeric_text(designation):
         return {'message': 'Designation cannot be numbers only.'}, 400
-    employee_id = str(data.get('employee_id') or '').strip()
-    contact = str(
-        data.get('contact') or ''
-    ).strip()
-    department = str(
-        data.get('department') or ''
-    ).strip()
-    designation = str(
-        data.get('designation') or ''
-    ).strip()
 
     if (
         not fullname

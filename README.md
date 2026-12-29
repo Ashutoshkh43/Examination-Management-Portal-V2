@@ -287,6 +287,14 @@ it has been separately hardened for production. Before deployment:
 -   Protect database backups and any student or examination data.
 -   Do not expose development configuration or debug mode in production.
 
+## Application Workflow
+
+1. **Admin Setup:** Admin logs in, creates courses, examinations (with slot-creation and booking windows), evaluation rubrics, and examiner accounts, and assigns examiners to examinations.
+2. **Examiner Slot Creation:** Assigned examiners create examination slots (date, time, capacity, meeting link) during the slot-creation window.
+3. **Student Booking:** Students register, update their profile and enrolled courses, browse eligible examinations, and book an available slot during the booking window.
+4. **Evaluation & Results:** Examiners evaluate booked students using the examination rubrics and submit marks and remarks. Admin publishes the results so students can view their scores and feedback.
+5. **Background Jobs & Caching:** Celery + Redis handle daily 8:00 AM IST exam reminders (via MailHog), Admin-triggered monthly PDF reports (ReportLab), async CSV exports, and Redis API caching.
+
 ## Running the Application (WSL / Ubuntu)
 
 1. **Redis** (runs as a background service):
