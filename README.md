@@ -160,14 +160,36 @@ development-only values:
 
 ``` python
 class Config:
-    SECRET_KEY = "replace-with-a-long-random-secret"
-    SECURITY_PASSWORD_SALT = "replace-with-a-random-salt"
-    SQLALCHEMY_DATABASE_URI = "sqlite:///examination.db"
+    SECRET_KEY = 'your-secret-key'
+    SECURITY_PASSWORD_SALT = 'your-password-salt'
+    SECURITY_PASSWORD_HASH = 'pbkdf2_sha256'
+    SQLALCHEMY_DATABASE_URI = 'sqlite:///examination.db'
     SQLALCHEMY_TRACK_MODIFICATIONS = False
-    SECURITY_TOKEN_AUTHENTICATION_HEADER = "Authentication-Token"
+    SECURITY_TOKEN_AUTHENTICATION_HEADER = 'Authentication-Token'
 
-    ADMIN_EMAIL = "admin@example.com"
-    ADMIN_PASSWORD = "change-this-development-password"
+    # Predefined Admin account (created automatically on startup)
+    ADMIN_EMAIL = 'admin@email.com'
+    ADMIN_PASSWORD = 'your-admin-password'
+
+    # Celery and Redis configuration
+    # DB 0: Celery broker | DB 1: Celery result backend | DB 2: Flask-Caching
+    CELERY_BROKER_URL = 'redis://127.0.0.1:6379/0'
+    CELERY_RESULT_BACKEND = 'redis://127.0.0.1:6379/1'
+    CELERY_TIMEZONE = 'Asia/Kolkata'
+    CELERY_ENABLE_UTC = True
+
+    # MailHog SMTP configuration (local email testing)
+    MAIL_SERVER = '127.0.0.1'
+    MAIL_PORT = 1025
+    MAIL_USE_TLS = False
+    MAIL_USERNAME = None
+    MAIL_PASSWORD = None
+    MAIL_DEFAULT_SENDER = 'noreply@emp.local'
+
+    # Flask-Caching (Redis DB 2)
+    CACHE_TYPE = 'RedisCache'
+    CACHE_REDIS_URL = 'redis://127.0.0.1:6379/2'
+    CACHE_DEFAULT_TIMEOUT = 300
 ```
 
 Do not commit real passwords, secret keys, or production credentials.
@@ -295,35 +317,48 @@ it has been separately hardened for production. Before deployment:
 4. **Evaluation & Results:** Examiners evaluate booked students using the examination rubrics and submit marks and remarks. Admin publishes the results so students can view their scores and feedback.
 5. **Background Jobs & Caching:** Celery + Redis handle daily 8:00 AM IST exam reminders (via MailHog), Admin-triggered monthly PDF reports (ReportLab), async CSV exports, and Redis API caching.
 
+## Configuration (`backend/config.py`)
+
+`backend/config.py` is git-ignored. Create it locally.
+
+
 ## Running the Application (WSL / Ubuntu)
 
-1. **Redis** (runs as a background service):
+> **First-time setup:** Install backend dependencies (`cd backend && source venv/bin/activate && pip install -r requirements.txt`) and frontend dependencies (`cd frontend && npm install`).
+
+1. **Redis** (background service — no web UI):
    ```bash
    sudo service redis-server start
    redis-cli ping
    ```
-2. **MailHog** (Terminal 1 — Web UI at `http://localhost:8025`):
+   *(Should return `PONG`.)*
+
+2. **MailHog** (Terminal 1 — Web UI at `http://localhost:8025`, SMTP on `127.0.0.1:1025`):
    ```bash
    ~/go/bin/MailHog
    ```
+
 3. **Celery Worker** (Terminal 2 — must run from `backend/`):
    ```bash
    cd ~/Examination-Management-Portal-V2/backend
    source venv/bin/activate
    celery -A celery_app.celery worker --loglevel=info
    ```
-4. **Celery Beat** (Terminal 3 — optional, for daily 8:00 AM IST reminders):
+
+4. **Celery Beat** (Terminal 3 — optional, for daily 8:00 AM IST exam reminders):
    ```bash
    cd ~/Examination-Management-Portal-V2/backend
    source venv/bin/activate
    celery -A celery_app.celery beat --loglevel=info
    ```
+
 5. **Flask Backend** (Terminal 4 — `http://127.0.0.1:5000`):
    ```bash
    cd ~/Examination-Management-Portal-V2/backend
    source venv/bin/activate
    python app.py
    ```
+
 6. **Vue Frontend** (Terminal 5 — `http://localhost:5173`):
    ```bash
    cd ~/Examination-Management-Portal-V2/frontend
